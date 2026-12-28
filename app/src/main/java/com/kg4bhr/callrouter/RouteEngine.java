@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  *   2. Groundwire dial patterns (FreePBX syntax, matched against the raw digits, optional
  *      "prepend+pattern" adds digits in front) -> Groundwire
  *   2b. Any other number of 3 digits or fewer -> pass through untouched
- *   3. International (+ other than +1, or 011...) -> international line
+ *   3. International (+ other than +1, or 011...) -> Google Voice if it is the default line, else international line
  *   4. Anything that isn't a full 10-digit NANP number -> pass through untouched
  *   5. Per-contact overrides
  *   6. Google Voice area codes
@@ -251,6 +251,7 @@ public final class RouteEngine {
     }
 
     private static Decision international(Config c, String raw, String why) {
+        if (c.defaultLine == Line.GOOGLE_VOICE) return force(Line.GOOGLE_VOICE, raw, c, why);
         if (c.internationalLine == Line.CELL) return new Decision(Line.CELL, raw, why);
         return new Decision(Line.PASSTHROUGH, raw, why);
     }

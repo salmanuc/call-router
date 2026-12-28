@@ -99,6 +99,12 @@ public class RouteEngineTest {
         check(c, "+44 20 7946 0000", CELL, null);
         check(c, "011442079460000", CELL, null);
 
+        // International follows a Google Voice default
+        c.defaultLine = GOOGLE_VOICE;
+        check(c, "+44 20 7946 0000", GOOGLE_VOICE, "+442079460000");
+        check(c, "011442079460000", GOOGLE_VOICE, "+442079460000");
+        c.defaultLine = CELL;
+
         // Google Voice dial-in strings
         String t = Defaults.GV_DIALIN_TEMPLATE;
         same(RouteEngine.gvDialIn(t, "(256) 555-0100", "1234", "+1 703-555-1234"), "2565550100,*1234#,27035551234#");
