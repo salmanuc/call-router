@@ -1,5 +1,6 @@
 package com.kg4bhr.callrouter;
 
+import android.content.Intent;
 import android.net.Uri;
 import android.telecom.CallRedirectionService;
 import android.telecom.PhoneAccountHandle;
@@ -51,6 +52,19 @@ public class RouterService extends CallRedirectionService {
         String dialed = handle.getSchemeSpecificPart();
         RouteEngine.Decision d = RouteEngine.route(dialed, p.config());
         Log.i(TAG, dialed + " -> " + d);
+
+        // **911 / **112: cancel the prefixed call and open the phone's own dialer. Ignores dry run.
+        if (d.emergency) {
+            Intent dial = new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", d.dial, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Notifier.emergencyDial(this, d.dial, dial);
+            try {
+                startActivity(dial);
+            } catch (RuntimeException e) {
+                Log.e(TAG, "couldn't open the dialer", e);
+            }
+            return new Action(Kind.CANCEL, null, null, null, false);
+        }
 
         if (p.dryRun()) {
             if (d.line != RouteEngine.Line.PASSTHROUGH) Notifier.dryRun(this, dialed, d);

@@ -185,6 +185,23 @@ public class MainActivity extends Activity {
         root.addView(defaultGroup);
         button("Save rules", v -> saveRules());
 
+        header("International calls");
+        Switch intl = new Switch(this);
+        intl.setText("Send international calls to Google Voice");
+        intl.setChecked(prefs.internationalToGv());
+        intl.setOnCheckedChangeListener((CompoundButton b, boolean on) -> prefs.setInternationalToGv(on));
+        root.addView(intl);
+
+        header("** prefix overrides");
+        note("On: ** sends the call to Google Voice despite this rule. Off: the rule applies as usual. ** never sends 911 or 112 to Google Voice.");
+        for (RouteEngine.Rule rule : RouteEngine.Rule.values()) {
+            Switch sw = new Switch(this);
+            sw.setText(rule.title);
+            sw.setChecked(prefs.prefixOverrides(rule));
+            sw.setOnCheckedChangeListener((CompoundButton b, boolean on) -> prefs.setPrefixOverrides(rule, on));
+            root.addView(sw);
+        }
+
         // ---- Overrides
         header("Contact overrides");
         note("Always use a specific line for a contact, whatever its area code.");

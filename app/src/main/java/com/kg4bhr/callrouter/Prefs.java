@@ -54,6 +54,11 @@ public final class Prefs {
                 .apply();
     }
 
+    public boolean internationalToGv() { return sp.getBoolean("intlGv", false); }
+    public void setInternationalToGv(boolean v) { sp.edit().putBoolean("intlGv", v).apply(); }
+    public boolean prefixOverrides(RouteEngine.Rule r) { return sp.getBoolean("prefix_" + r.name(), true); }
+    public void setPrefixOverrides(RouteEngine.Rule r, boolean v) { sp.edit().putBoolean("prefix_" + r.name(), v).apply(); }
+
     public String groundwirePatterns() { return sp.getString("gwPatterns", Defaults.GROUNDWIRE_PATTERNS); }
     public String gvAreaCodes() { return sp.getString("gvAreas", Defaults.GV_AREA_CODES); }
     public String cellAreaCodes() { return sp.getString("cellAreas", Defaults.CELL_AREA_CODES); }
@@ -136,6 +141,10 @@ public final class Prefs {
         c.areaCodes(c.cellAreaCodes, cellAreaCodes());
         c.hamshackPrefix = hamshackPrefix();
         c.defaultLine = defaultLine();
+        c.internationalToGv = internationalToGv();
+        for (RouteEngine.Rule r : RouteEngine.Rule.values()) {
+            if (!prefixOverrides(r)) c.prefixOverrides.remove(r);
+        }
         for (Map.Entry<String, String[]> e : overrides().entrySet()) {
             c.overrides.put(e.getKey(), line(e.getValue()[0]));
         }

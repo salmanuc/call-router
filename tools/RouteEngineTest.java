@@ -23,6 +23,12 @@ public class RouteEngineTest {
         System.out.println((ok ? "ok   " : "FAIL ") + "dial-in " + got + (ok ? "" : "   expected " + want));
     }
 
+    static void off(RouteEngine.Config c, RouteEngine.Rule r, String in, Line line, String dial) {
+        c.prefixOverrides.remove(r);
+        check(c, in, line, dial);
+        c.prefixOverrides.add(r);
+    }
+
     public static void main(String[] args) {
         RouteEngine.Config c = Defaults.config();
         c.overrides.put("2565550100", CELL);
@@ -99,11 +105,30 @@ public class RouteEngineTest {
         check(c, "+44 20 7946 0000", CELL, null);
         check(c, "011442079460000", CELL, null);
 
-        // International follows a Google Voice default
-        c.defaultLine = GOOGLE_VOICE;
+        // International switch
+        c.internationalToGv = true;
         check(c, "+44 20 7946 0000", GOOGLE_VOICE, "+442079460000");
         check(c, "011442079460000", GOOGLE_VOICE, "+442079460000");
-        c.defaultLine = CELL;
+        c.internationalToGv = false;
+
+        // ** with every override on
+        String[][] on = {{"**988", "988"}, {"**411", "411"}, {"**203", "203"}, {"**5551234", "5551234"},
+                {"**2565550100", "+12565550100"}, {"**7035551234", "+17035551234"}};
+        for (String[] t : on) check(c, t[0], GOOGLE_VOICE, t[1]);
+        check(c, "**911", CELL, "911");
+        check(c, "**+1911", CELL, "911");
+        check(c, "**112", CELL, "112");
+
+        // each override off: the normal rule applies to the bare number
+        off(c, RouteEngine.Rule.SPECIAL, "**988", CELL, "988");
+        off(c, RouteEngine.Rule.GROUNDWIRE, "**203", GROUNDWIRE, "05203");
+        off(c, RouteEngine.Rule.SHORT, "**123", CELL, "123");
+        off(c, RouteEngine.Rule.INTERNATIONAL, "**+442079460000", CELL, "+442079460000");
+        off(c, RouteEngine.Rule.NON_US, "**5551234", CELL, "5551234");
+        off(c, RouteEngine.Rule.CONTACT, "**2565550100", CELL, "2565550100");
+        off(c, RouteEngine.Rule.GV_AREA, "**2565551234", GOOGLE_VOICE, "+12565551234");
+        off(c, RouteEngine.Rule.CELL_AREA, "**7035551234", CELL, "7035551234");
+        off(c, RouteEngine.Rule.DEFAULT, "**2055551234", CELL, "2055551234");
 
         // Google Voice dial-in strings
         String t = Defaults.GV_DIALIN_TEMPLATE;

@@ -34,6 +34,8 @@ Default Groundwire patterns: `05.` AmateurWire, `05+NXX` / `05+[1-5]XXX` / `05+6
 ## One-call overrides
 
 - **Force prefix in the dialer:** `**` + number → Google Voice, `*0` + number → Cell, `*1` + number → Hamshack (BulkVS). The prefix is removed before the call goes out. Carrier codes like `*67` aren't affected.
+- **`**` overrides:** a switch per rule decides whether `**` beats it. All are on by default. `**911` and `**112` open the phone dialer instead of Google Voice.
+- **International calls:** switch on *Send international calls to Google Voice* to route them without a prefix.
 - **Call with…:** long-press the Call Router icon → *Call with…* → pick a contact → pick a line. Sharing a contact to Call Router, or choosing Call Router for a `tel:` link, opens the same picker.
 - **Quick Settings tile "Call routing":** tap to switch routing off (every call on cell) or back on.
 

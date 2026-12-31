@@ -52,6 +52,19 @@ public final class Notifier {
                 .build());
     }
 
+    public static void emergencyDial(Context ctx, String number, Intent dialerIntent) {
+        PendingIntent pi = PendingIntent.getActivity(ctx, 2, dialerIntent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        nm(ctx).notify(ID_TAP, new Notification.Builder(ctx, CH_ACTION)
+                .setSmallIcon(android.R.drawable.sym_action_call)
+                .setContentTitle("Call not placed: dial " + number + " without **")
+                .setContentText("Tap to open the phone dialer.")
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .setCategory(Notification.CATEGORY_CALL)
+                .build());
+    }
+
     public static void tapToCall(Context ctx, String number, Intent gvIntent) {
         PendingIntent pi = PendingIntent.getActivity(ctx, 1, gvIntent,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
