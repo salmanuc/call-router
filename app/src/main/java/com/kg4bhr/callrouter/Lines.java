@@ -4,9 +4,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.provider.Settings;
 import android.telecom.PhoneAccount;
 import android.telecom.PhoneAccountHandle;
 import android.telecom.TelecomManager;
@@ -18,20 +15,14 @@ public final class Lines {
 
     private Lines() {}
 
-    private static boolean sameApp(PhoneAccountHandle a, PhoneAccountHandle b) {
-        return a != null && b != null && a.getComponentName().equals(b.getComponentName());
-    }
-
-    /** The SIM (T-Mobile) calling account. */
+    /** The SIM calling account. */
     public static PhoneAccountHandle cellAccount(Context ctx, PhoneAccountHandle initial) {
-        PhoneAccountHandle gw = new Prefs(ctx).groundwireAccount();
-        if (initial != null && !sameApp(initial, gw)) return initial;
+        if (initial != null) return initial;
         TelecomManager tm = ctx.getSystemService(TelecomManager.class);
         try {
             PhoneAccountHandle def = tm.getDefaultOutgoingPhoneAccount(PhoneAccount.SCHEME_TEL);
-            if (def != null && !sameApp(def, gw)) return def;
+            if (def != null) return def;
             for (PhoneAccountHandle h : tm.getCallCapablePhoneAccounts()) {
-                if (sameApp(h, gw)) continue;
                 PhoneAccount a = null;
                 try { a = tm.getPhoneAccount(h); } catch (RuntimeException ignored) { }
                 String pkg = h.getComponentName().getPackageName();
@@ -89,17 +80,5 @@ public final class Lines {
                     .setStreamVolume(android.media.AudioManager.STREAM_VOICE_CALL, v, 0);
         } catch (RuntimeException ignored) { }
         p.setPendingVolume(-1);
-    }
-
-    /** Give a call a moment to start, then open the app carrying it (needs "Display over other apps"). */
-    public static void bringToFront(Context ctx, String pkg) {
-        final Context app = ctx.getApplicationContext();
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (!Settings.canDrawOverlays(app)) return;
-            Intent i = app.getPackageManager().getLaunchIntentForPackage(pkg);
-            if (i == null) return;
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            try { app.startActivity(i); } catch (RuntimeException e) { Log.w(TAG, "couldn't open " + pkg, e); }
-        }, 1200);
     }
 }

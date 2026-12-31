@@ -7,7 +7,6 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.ContactsContract;
-import android.telecom.PhoneAccountHandle;
 import android.widget.Toast;
 
 import java.io.BufferedReader;
@@ -127,10 +126,8 @@ public class CallWithActivity extends Activity {
         RouteEngine.Decision auto = RouteEngine.route(number, cfg);
         String[] items = {
                 "Automatic: " + RouteEngine.label(auto.line == RouteEngine.Line.PASSTHROUGH ? RouteEngine.Line.CELL : auto.line),
-                "Cell (T-Mobile)",
-                "Google Voice",
-                "Groundwire, as dialed",
-                "Hamshack (BulkVS)"};
+                "SIM",
+                "Google Voice"};
         String title = (contactName.isEmpty() ? "" : contactName + "  ") + number;
         new AlertDialog.Builder(this, THEME)
                 .setTitle(title)
@@ -153,13 +150,12 @@ public class CallWithActivity extends Activity {
             }
             return;
         }
-        RouteEngine.Line line = new RouteEngine.Line[]{null, RouteEngine.Line.CELL, RouteEngine.Line.GOOGLE_VOICE,
-                RouteEngine.Line.GROUNDWIRE, RouteEngine.Line.HAMSHACK}[which];
+        RouteEngine.Line line = new RouteEngine.Line[]{null, RouteEngine.Line.CELL, RouteEngine.Line.GOOGLE_VOICE}[which];
         RouteEngine.Decision d = RouteEngine.force(line, number, cfg, "chosen by hand");
         Prefs p = new Prefs(this);
         switch (d.line) {
             case CELL: {
-                if (!Lines.placeOn(this, d.dial, Lines.cellAccount(this, null))) toast("Couldn't find the T-Mobile account");
+                if (!Lines.placeOn(this, d.dial, Lines.cellAccount(this, null))) toast("Couldn't find the SIM account");
                 break;
             }
             case GOOGLE_VOICE: {
@@ -172,13 +168,6 @@ public class CallWithActivity extends Activity {
                 if (i == null) { toast("Google Voice isn't available"); break; }
                 p.markHandoff();
                 startActivity(i);
-                break;
-            }
-            case GROUNDWIRE:
-            case HAMSHACK: {
-                PhoneAccountHandle gw = p.groundwireAccount();
-                if (!Lines.placeOn(this, d.dial, gw)) { toast("No Groundwire account selected in Call Router"); break; }
-                if (p.showGroundwire()) Lines.bringToFront(this, gw.getComponentName().getPackageName());
                 break;
             }
             default:

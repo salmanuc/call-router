@@ -30,11 +30,10 @@ public class RouterService extends CallRedirectionService {
     private enum Kind { UNCHANGED, REDIRECT, CANCEL }
 
     private static final class Action {
-        static final Action UNCHANGED = new Action(Kind.UNCHANGED, null, null, null, false);
+        static final Action UNCHANGED = new Action(Kind.UNCHANGED, null, null, null);
         final Kind kind; final Uri uri; final PhoneAccountHandle account; final String gvNumber;
-        final boolean toGroundwire;
-        Action(Kind k, Uri u, PhoneAccountHandle acct, String gv, boolean gw) {
-            kind = k; uri = u; account = acct; gvNumber = gv; toGroundwire = gw;
+        Action(Kind k, Uri u, PhoneAccountHandle acct, String gv) {
+            kind = k; uri = u; account = acct; gvNumber = gv;
         }
     }
 
@@ -63,7 +62,7 @@ public class RouterService extends CallRedirectionService {
             } catch (RuntimeException e) {
                 Log.e(TAG, "couldn't open the dialer", e);
             }
-            return new Action(Kind.CANCEL, null, null, null, false);
+            return new Action(Kind.CANCEL, null, null, null);
         }
 
         if (p.dryRun()) {
@@ -72,45 +71,35 @@ public class RouterService extends CallRedirectionService {
         }
 
         switch (d.line) {
-            case GROUNDWIRE:
-            case HAMSHACK: {
-                PhoneAccountHandle gw = p.groundwireAccount();
-                if (gw == null) {
-                    Notifier.error(this, "Call to " + dialed + " cancelled",
-                            "It should go through Groundwire, but no Groundwire calling account is selected. Open Call Router to pick it.");
-                    return new Action(Kind.CANCEL, null, null, null, false);
-                }
-                return new Action(Kind.REDIRECT, Uri.fromParts("tel", d.dial, null), gw, null, true);
-            }
             case GOOGLE_VOICE: {
                 String dialIn = GoogleVoice.dialInString(this, d.dial);
                 if (dialIn != null) {
                     PhoneAccountHandle sim = Lines.cellAccount(this, initial);
                     if (sim != null) {
                         Lines.quietDuringMenu(this, dialIn);
-                        return new Action(Kind.REDIRECT, Uri.fromParts("tel", dialIn, null), sim, null, false);
+                        return new Action(Kind.REDIRECT, Uri.fromParts("tel", dialIn, null), sim, null);
                     }
-                    Notifier.error(this, "Google Voice dial-in failed", "Couldn't find the T-Mobile account; using the Google Voice app instead.");
+                    Notifier.error(this, "Google Voice dial-in failed", "Couldn't find the SIM account; using the Google Voice app instead.");
                 } else if (new Prefs(this).gvMode() == Prefs.GvMode.DIAL_IN) {
                     Notifier.error(this, "Google Voice dial-in not set up",
                             "Enter your Google Voice number in Call Router. Using the Google Voice app for now.");
                 }
                 if (GoogleVoice.intent(this, d.dial) == null) {
                     Notifier.error(this, "Google Voice unavailable",
-                            "Called " + dialed + " on your cell instead. Google Voice isn't installed or won't accept call links.");
+                            "Called " + dialed + " on your SIM instead. Google Voice isn't installed or won't accept call links.");
                     return Action.UNCHANGED;
                 }
-                return new Action(Kind.CANCEL, null, null, d.dial, false);
+                return new Action(Kind.CANCEL, null, null, d.dial);
             }
             case CELL: {
                 // Normally untouched; a force prefix (*0) means the number was rewritten.
                 if (d.dial.equals(dialed.trim())) return Action.UNCHANGED;
                 PhoneAccountHandle sim = Lines.cellAccount(this, initial);
                 if (sim == null) {
-                    Notifier.error(this, "Call to " + dialed + " cancelled", "Couldn't find the T-Mobile calling account.");
-                    return new Action(Kind.CANCEL, null, null, null, false);
+                    Notifier.error(this, "Call to " + dialed + " cancelled", "Couldn't find the SIM calling account.");
+                    return new Action(Kind.CANCEL, null, null, null);
                 }
-                return new Action(Kind.REDIRECT, Uri.fromParts("tel", d.dial, null), sim, null, false);
+                return new Action(Kind.REDIRECT, Uri.fromParts("tel", d.dial, null), sim, null);
             }
             default:
                 return Action.UNCHANGED;
@@ -121,9 +110,6 @@ public class RouterService extends CallRedirectionService {
         switch (a.kind) {
             case REDIRECT:
                 redirectCall(a.uri, a.account, false);
-                if (a.toGroundwire && new Prefs(this).showGroundwire()) {
-                    Lines.bringToFront(this, a.account.getComponentName().getPackageName());
-                }
                 break;
             case CANCEL:
                 cancelCall();

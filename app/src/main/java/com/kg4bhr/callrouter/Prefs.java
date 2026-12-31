@@ -1,9 +1,7 @@
 package com.kg4bhr.callrouter;
 
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.telecom.PhoneAccountHandle;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -28,9 +26,6 @@ public final class Prefs {
     public boolean dryRun() { return sp.getBoolean("dryRun", true); }
     public void setDryRun(boolean v) { sp.edit().putBoolean("dryRun", v).apply(); }
 
-    /** Open Groundwire's own screen after a call is handed to it. */
-    public boolean showGroundwire() { return sp.getBoolean("showGw", true); }
-    public void setShowGroundwire(boolean v) { sp.edit().putBoolean("showGw", v).apply(); }
 
     /** How Google Voice calls are placed. */
     public enum GvMode { APP, DIAL_IN, AUTO }
@@ -59,17 +54,13 @@ public final class Prefs {
     public boolean prefixOverrides(RouteEngine.Rule r) { return sp.getBoolean("prefix_" + r.name(), true); }
     public void setPrefixOverrides(RouteEngine.Rule r, boolean v) { sp.edit().putBoolean("prefix_" + r.name(), v).apply(); }
 
-    public String groundwirePatterns() { return sp.getString("gwPatterns", Defaults.GROUNDWIRE_PATTERNS); }
     public String gvAreaCodes() { return sp.getString("gvAreas", Defaults.GV_AREA_CODES); }
     public String cellAreaCodes() { return sp.getString("cellAreas", Defaults.CELL_AREA_CODES); }
-    public String hamshackPrefix() { return sp.getString("hamPrefix", Defaults.HAMSHACK_PREFIX); }
     public RouteEngine.Line defaultLine() { return line(sp.getString("defaultLine", "CELL")); }
 
-    public void saveRules(String patterns, String gv, String cell, String hamPrefix, RouteEngine.Line def) {
-        sp.edit().putString("gwPatterns", patterns)
-                .putString("gvAreas", gv)
+    public void saveRules(String gv, String cell, RouteEngine.Line def) {
+        sp.edit().putString("gvAreas", gv)
                 .putString("cellAreas", cell)
-                .putString("hamPrefix", hamPrefix)
                 .putString("defaultLine", def.name())
                 .apply();
     }
@@ -105,24 +96,6 @@ public final class Prefs {
         } catch (JSONException ignored) { }
     }
 
-    // ---- Groundwire calling account
-    public PhoneAccountHandle groundwireAccount() {
-        String comp = sp.getString("gwComponent", null);
-        String id = sp.getString("gwId", null);
-        if (comp == null || id == null) return null;
-        ComponentName cn = ComponentName.unflattenFromString(comp);
-        return cn == null ? null : new PhoneAccountHandle(cn, id);
-    }
-
-    public String groundwireLabel() { return sp.getString("gwLabel", null); }
-
-    public void setGroundwireAccount(PhoneAccountHandle h, String label) {
-        sp.edit().putString("gwComponent", h.getComponentName().flattenToString())
-                .putString("gwId", h.getId())
-                .putString("gwLabel", label)
-                .apply();
-    }
-
     // ---- Google Voice hand-off guard (stops GV's own outgoing call from being re-routed)
     public void markHandoff() { sp.edit().putLong("handoffAt", System.currentTimeMillis()).apply(); }
     public boolean inHandoffWindow() {
@@ -132,14 +105,8 @@ public final class Prefs {
 
     public RouteEngine.Config config() {
         RouteEngine.Config c = new RouteEngine.Config();
-        try {
-            c.groundwire(groundwirePatterns());
-        } catch (RuntimeException e) {
-            c.groundwire(Defaults.GROUNDWIRE_PATTERNS);
-        }
         c.areaCodes(c.gvAreaCodes, gvAreaCodes());
         c.areaCodes(c.cellAreaCodes, cellAreaCodes());
-        c.hamshackPrefix = hamshackPrefix();
         c.defaultLine = defaultLine();
         c.internationalToGv = internationalToGv();
         for (RouteEngine.Rule r : RouteEngine.Rule.values()) {

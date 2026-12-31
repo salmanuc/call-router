@@ -32,7 +32,7 @@ public final class Notifier {
         nm(ctx).notify(ID_DRY, new Notification.Builder(ctx, CH_INFO)
                 .setSmallIcon(android.R.drawable.sym_action_call)
                 .setContentTitle("Dry run: " + dialed + " → " + RouteEngine.label(d.line))
-                .setContentText("Would dial " + d.dial + " (" + d.reason + "). Placed on cell unchanged.")
+                .setContentText("Would dial " + d.dial + " (" + d.reason + "). Placed on SIM unchanged.")
                 .setStyle(new Notification.BigTextStyle().bigText(
                         "Would dial " + d.dial + " via " + RouteEngine.label(d.line)
                                 + "\nReason: " + d.reason + "\nDry run is on, so the call went out unchanged."))

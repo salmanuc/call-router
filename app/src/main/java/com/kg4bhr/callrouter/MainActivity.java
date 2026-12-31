@@ -13,9 +13,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.ContactsContract;
 import android.provider.Settings;
-import android.telecom.PhoneAccount;
-import android.telecom.PhoneAccountHandle;
-import android.telecom.TelecomManager;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -41,9 +38,9 @@ public class MainActivity extends Activity {
 
     private Prefs prefs;
     private LinearLayout root;
-    private TextView roleStatus, overlayStatus, permStatus, gwStatus, gvStatus, testResult;
+    private TextView roleStatus, overlayStatus, permStatus, gvStatus, testResult;
     private Button roleBtn, overlayBtn, permBtn;
-    private EditText patternsEdit, gvEdit, cellEdit, hamEdit, testEdit, gvNumberEdit, gvPinEdit, gvTemplateEdit;
+    private EditText gvEdit, cellEdit, testEdit, gvNumberEdit, gvPinEdit, gvTemplateEdit;
     private RadioGroup gvModeGroup;
     private RadioGroup defaultGroup;
     private LinearLayout overridesList;
@@ -68,7 +65,7 @@ public class MainActivity extends Activity {
         setContentView(scroll);
 
         title("Call Router");
-        note("Picks Cell, Google Voice or Groundwire for every call you dial from the regular phone app.");
+        note("Picks SIM or Google Voice for every call you dial from the regular phone app.");
 
         // ---- Setup
         header("Setup");
@@ -79,8 +76,6 @@ public class MainActivity extends Activity {
         overlayStatus = note("");
         overlayBtn = button("Allow \"Display over other apps\"", v -> startActivity(new Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
-        gwStatus = note("");
-        button("Choose Groundwire calling account", v -> chooseGroundwire());
         gvStatus = note("");
 
         // ---- Switches
@@ -96,13 +91,7 @@ public class MainActivity extends Activity {
         dry.setOnCheckedChangeListener((CompoundButton b, boolean c) -> prefs.setDryRun(c));
         root.addView(dry);
 
-        Switch showGw = new Switch(this);
-        showGw.setText("Bring Groundwire to the front on its calls");
-        showGw.setChecked(prefs.showGroundwire());
-        showGw.setOnCheckedChangeListener((CompoundButton b, boolean c) -> prefs.setShowGroundwire(c));
-        root.addView(showGw);
-
-        note("One-call overrides: dial ** + number for Google Voice, *0 + number for Cell, *1 + number for the Hamshack line. "
+        note("One-call overrides: dial ** + number for Google Voice, *0 + number for SIM. "
                 + "Long-press the Call Router icon → Call with… to pick a contact and a line. "
                 + "Add the \"Call routing\" Quick Settings tile to switch routing on/off.");
 
@@ -118,17 +107,11 @@ public class MainActivity extends Activity {
         testResult.setTypeface(Typeface.MONOSPACE);
 
         // ---- Rules
-        header("Groundwire dial patterns");
-        note("FreePBX syntax, one per line. X=0-9, Z=1-9, N=2-9, [..]=set, .=one or more. Lines starting with # are comments. Matched against exactly what you dial. Put digits and + in front to have them added, e.g. 05+NXX turns 203 into 05203. 911/N11 and 988 are never touched.");
-        patternsEdit = edit("", true);
-        patternsEdit.setText(prefs.groundwirePatterns());
-        patternsEdit.setTypeface(Typeface.MONOSPACE);
-
         header("How Google Voice calls go out");
         gvModeGroup = new RadioGroup(this);
         String[][] modes = {
                 {"APP", "Google Voice app (over data)"},
-                {"DIAL_IN", "Dial-in over T-Mobile (carrier quality)"},
+                {"DIAL_IN", "Dial-in over SIM (carrier quality)"},
                 {"AUTO", "Auto: app on Wi-Fi, dial-in on cellular"}};
         for (String[] m : modes) {
             RadioButton rb = new RadioButton(this);
@@ -166,18 +149,13 @@ public class MainActivity extends Activity {
         note("Google Voice area codes:");
         gvEdit = edit("", false);
         gvEdit.setText(prefs.gvAreaCodes());
-        note("Cell area codes:");
+        note("SIM area codes:");
         cellEdit = edit("", false);
         cellEdit.setText(prefs.cellAreaCodes());
-        note("Hamshack (BulkVS) prefix on your home PBX, used by contact overrides:");
-        hamEdit = edit("", false);
-        hamEdit.setText(prefs.hamshackPrefix());
-        hamEdit.setInputType(InputType.TYPE_CLASS_PHONE);
-
         note("Every other US number goes to:");
         defaultGroup = new RadioGroup(this);
         defaultGroup.setOrientation(RadioGroup.HORIZONTAL);
-        RadioButton rCell = new RadioButton(this); rCell.setText("Cell"); rCell.setId(View.generateViewId());
+        RadioButton rCell = new RadioButton(this); rCell.setText("SIM"); rCell.setId(View.generateViewId());
         RadioButton rGv = new RadioButton(this); rGv.setText("Google Voice"); rGv.setId(View.generateViewId());
         defaultGroup.addView(rCell); defaultGroup.addView(rGv);
         defaultGroup.check(prefs.defaultLine() == RouteEngine.Line.GOOGLE_VOICE ? rGv.getId() : rCell.getId());
@@ -239,10 +217,6 @@ public class MainActivity extends Activity {
                 + (overlay ? "allowed" : "off (Google Voice calls will need a tap on a notification)"));
         overlayBtn.setVisibility(overlay ? View.GONE : View.VISIBLE);
 
-        if (prefs.groundwireAccount() == null && perms) autoPickGroundwire();
-        String gw = prefs.groundwireLabel();
-        gwStatus.setText(mark(gw != null) + "Groundwire account: " + (gw == null ? "not chosen" : gw));
-
         gvStatus.setText(mark(GoogleVoice.intent(this, "2565550100") != null)
                 + "Google Voice: " + GoogleVoice.describe(this));
     }
@@ -273,74 +247,13 @@ public class MainActivity extends Activity {
         refreshStatus();
     }
 
-    // ------------------------------------------------------------------ Groundwire account
-
-    private static final class Acct {
-        final PhoneAccountHandle h; final String label;
-        Acct(PhoneAccountHandle h, String label) { this.h = h; this.label = label; }
-    }
-
-    private List<Acct> thirdPartyAccounts() {
-        List<Acct> out = new ArrayList<>();
-        if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return out;
-        TelecomManager tm = getSystemService(TelecomManager.class);
-        lastScan.setLength(0);
-        try {
-            List<PhoneAccountHandle> handles = tm.getCallCapablePhoneAccounts();
-            lastScan.append(handles.size()).append(" calling account(s): ");
-            for (PhoneAccountHandle h : handles) {
-                String pkg = h.getComponentName().getPackageName();
-                lastScan.append(pkg).append(' ');
-                PhoneAccount a = null;
-                try { a = tm.getPhoneAccount(h); } catch (RuntimeException ignored) { }
-                // Android may hide another app's account details from us, so a null here is not a reason to skip it.
-                if (a != null && a.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION)) continue;
-                if (a == null && (pkg.equals("com.android.phone") || pkg.startsWith("com.android.services.telephony"))) continue;
-                String label = (a == null || a.getLabel() == null) ? pkg : a.getLabel().toString();
-                out.add(new Acct(h, label + "  (" + pkg + ")"));
-            }
-        } catch (SecurityException e) {
-            lastScan.append("permission denied: ").append(e.getMessage());
-        }
-        return out;
-    }
-
-    private final StringBuilder lastScan = new StringBuilder();
-
-    private void autoPickGroundwire() {
-        for (Acct a : thirdPartyAccounts()) {
-            String s = a.label.toLowerCase();
-            if (s.contains("groundwire") || s.contains("acrobits")) {
-                prefs.setGroundwireAccount(a.h, a.label);
-                return;
-            }
-        }
-    }
-
-    private void chooseGroundwire() {
-        List<Acct> accts = thirdPartyAccounts();
-        if (accts.isEmpty()) {
-            new AlertDialog.Builder(this).setTitle("No Groundwire account found")
-                    .setMessage("Android reported " + lastScan + "\n\nCheck Phone settings → Calling accounts → All calling accounts and make sure Groundwire is switched on, then try again.")
-                    .setPositiveButton("OK", null).show();
-            return;
-        }
-        String[] labels = new String[accts.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = accts.get(i).label;
-        new AlertDialog.Builder(this).setTitle("Groundwire calling account")
-                .setItems(labels, (dlg, which) -> {
-                    prefs.setGroundwireAccount(accts.get(which).h, accts.get(which).label);
-                    refreshStatus();
-                }).show();
-    }
-
     // ------------------------------------------------------------------ tester
 
     private void runTest() {
         String n = testEdit.getText().toString();
         RouteEngine.Decision d = RouteEngine.route(n, currentConfigFromScreen());
         testResult.setText(RouteEngine.label(d.line) + "\n  dials: " + d.dial + "\n  why:   " + d.reason
-                + (prefs.dryRun() ? "\n  (dry run is on: real calls still go out on cell)" : ""));
+                + (prefs.dryRun() ? "\n  (dry run is on: real calls still go out on SIM)" : ""));
     }
 
     private void testGv() {
@@ -368,10 +281,10 @@ public class MainActivity extends Activity {
         String shown = gvPinEdit.getText().toString().isEmpty() ? dial
                 : dial.replace(gvPinEdit.getText().toString().replaceAll("[^0-9]", "") + "#", "••••#");
         new AlertDialog.Builder(this).setTitle("Test dial-in")
-                .setMessage("Places a real call on T-Mobile:\n\n" + shown + "\n\nListen for whether each key lands after its prompt.")
+                .setMessage("Places a real call on SIM:\n\n" + shown + "\n\nListen for whether each key lands after its prompt.")
                 .setPositiveButton("Call", (dlg, w) -> {
                     if (Lines.placeOn(this, dial, Lines.cellAccount(this, null))) Lines.quietDuringMenu(this, dial);
-                    else toast("Couldn't find the T-Mobile account");
+                    else toast("Couldn't find the SIM account");
                 })
                 .setNegativeButton("Cancel", null).show();
     }
@@ -385,28 +298,19 @@ public class MainActivity extends Activity {
 
     private RouteEngine.Config currentConfigFromScreen() {
         RouteEngine.Config c = prefs.config();
-        try { c.groundwire(patternsEdit.getText().toString()); } catch (RuntimeException ignored) { }
         c.areaCodes(c.gvAreaCodes, gvEdit.getText().toString());
         c.areaCodes(c.cellAreaCodes, cellEdit.getText().toString());
-        c.hamshackPrefix = hamEdit.getText().toString().trim();
         c.defaultLine = selectedDefault();
         return c;
     }
 
     private void saveRules() {
-        String pats = patternsEdit.getText().toString();
-        List<String> errs = RouteEngine.validatePatterns(pats);
-        if (!errs.isEmpty()) {
-            new AlertDialog.Builder(this).setTitle("Pattern problem")
-                    .setMessage(String.join("\n", errs)).setPositiveButton("OK", null).show();
-            return;
-        }
         View sel = gvModeGroup.findViewById(gvModeGroup.getCheckedRadioButtonId());
         Prefs.GvMode mode = sel == null ? Prefs.GvMode.APP : Prefs.GvMode.valueOf((String) sel.getTag());
         prefs.saveGv(mode, gvNumberEdit.getText().toString(), gvPinEdit.getText().toString(),
                 gvTemplateEdit.getText().toString());
-        prefs.saveRules(pats, gvEdit.getText().toString(), cellEdit.getText().toString(),
-                hamEdit.getText().toString().trim(), selectedDefault());
+        prefs.saveRules(gvEdit.getText().toString(), cellEdit.getText().toString(),
+                selectedDefault());
         toast("Rules saved");
     }
 
@@ -467,7 +371,7 @@ public class MainActivity extends Activity {
         if (digits.length() == 11 && digits.startsWith("1")) digits = digits.substring(1);
         if (digits.length() != 10) { toast("Overrides work on 10-digit US numbers only"); return; }
         final String ten = digits;
-        RouteEngine.Line[] lines = {RouteEngine.Line.CELL, RouteEngine.Line.GOOGLE_VOICE, RouteEngine.Line.HAMSHACK};
+        RouteEngine.Line[] lines = {RouteEngine.Line.CELL, RouteEngine.Line.GOOGLE_VOICE};
         String[] labels = new String[lines.length];
         for (int i = 0; i < lines.length; i++) labels[i] = RouteEngine.label(lines[i]);
         new AlertDialog.Builder(this).setTitle((name.isEmpty() ? ten : name) + " always uses…")
